@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loan Payment Tracker</title>
+<style>
+  :root {
+    --ink: #17323a; --muted: #5d7279; --bg: #edf2f1; --panel: #ffffff;
+    --line: #d5dfdd; --teal: #0f766e; --teal-soft: #cdebe6; --amber: #b45309;
+    --red: #b42318; --red-soft: #fbe3df;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 "Avenir Next", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 64px; }
+  button, input { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 1rem; font-weight: 600; margin: 0; color: var(--muted); }
+  .month { display: flex; align-items: center; gap: 12px; }
+  .month h2 { margin: 0; font-size: 2.4rem; font-weight: 700; letter-spacing: -0.02em; min-width: 8ch; text-align: center; }
+  .icon-btn { border: 1px solid var(--line); background: var(--panel); border-radius: 50%; width: 40px; height: 40px; cursor: pointer; font-size: 1.1rem; }
+  .icon-btn:hover { background: var(--teal-soft); }
+
+  /* Next due banner */
+  .next { background: var(--panel); border: 1px solid var(--line); border-left: 6px solid var(--teal); border-radius: 16px; padding: 18px 20px; margin-top: 20px; }
+  .next.warn { border-left-color: var(--amber); }
+  .next.late { border-left-color: var(--red); }
+  .next .lbl { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .next .main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 2px; }
+  .next .what { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; }
+  .next .when { color: var(--muted); font-weight: 500; font-size: 1rem; }
+  .next .big { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .next .acts { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .next .sub { margin: 8px 0 0; color: var(--muted); font-size: .9rem; }
+  .overdue { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px dashed var(--line); color: var(--red); font-weight: 600; }
+  .overdue small { display: block; color: var(--muted); font-weight: 400; }
+  .ghost { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .ghost:hover { background: var(--teal-soft); }
+  .ghost.pay { background: var(--teal); color: #fff; border-color: var(--teal); }
+  .ghost.pay:hover { background: #0b5c56; }
+
+  .summary { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 24px; margin-top: 20px; }
+  .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 20px; }
+  .fig span { display: block; color: var(--muted); font-size: .9rem; }
+  .fig strong { font-size: 1.7rem; letter-spacing: -0.01em; }
+  .fig.left strong { font-size: 2.3rem; }
+  .good { color: var(--teal); } .bad { color: var(--red); }
+  .bar { height: 14px; border-radius: 7px; background: var(--teal-soft); margin-top: 22px; overflow: hidden; position: relative; }
+  .bar .due { position: absolute; inset: 0 auto 0 0; background: #8fcfc5; }
+  .bar .paid { position: absolute; inset: 0 auto 0 0; background: var(--teal); }
+  .bar.over { background: var(--red-soft); }
+  .bar.over .due { background: #e8a29a; } .bar.over .paid { background: var(--red); }
+  .barnote { margin: 8px 0 0; color: var(--muted); font-size: .9rem; }
+
+  .cols { display: grid; grid-template-columns: 3fr 2fr; gap: 20px; margin-top: 20px; align-items: start; }
+  @media (max-width: 800px) { .cols { grid-template-columns: 1fr; } .month h2 { font-size: 1.8rem; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  section h3 { margin: 0 0 12px; font-size: 1.15rem; }
+
+  .group { margin-bottom: 18px; }
+  .ghead { display: flex; justify-content: space-between; font-weight: 700; padding-bottom: 6px; border-bottom: 2px solid var(--ink); }
+  .row { display: grid; grid-template-columns: 28px 1fr auto 32px; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .row.inc { grid-template-columns: 1fr auto 32px 32px; }
+  .row.paid .name { text-decoration: line-through; color: var(--muted); }
+  .row small { display: block; color: var(--muted); }
+  .amt { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+  .row input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--teal); }
+  .del, .edit { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 1.2rem; border-radius: 6px; }
+  .del:hover { color: var(--red); background: var(--red-soft); }
+  .edit:hover { color: var(--teal); background: var(--teal-soft); }
+  .empty { color: var(--muted); margin: 0 0 12px; }
+
+  .row.editrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; background: #f6faf9; padding: 12px; border-radius: 10px; margin: 6px 0; border: 1px solid var(--teal-soft); }
+  .editrow label { display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
+  .editrow .wide { grid-column: 1 / -1; }
+  .editrow .eact { grid-column: 1 / -1; display: flex; gap: 8px; }
+
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); }
+  form label { display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
+  form .wide { grid-column: 1 / -1; }
+  input[type=text], input[type=number], input[type=date], select { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; width: 100%; color: var(--ink); }
+  .check { display: flex !important; align-items: center; gap: 8px; }
+  .add { background: var(--teal); color: #fff; border: 0; border-radius: 8px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
+  .add:hover { background: #0b5c56; }
+  .tools { margin-top: 28px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: .9rem; }
+  .tools button { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .sync { margin-top: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 20px; }
+  .sync summary { cursor: pointer; font-weight: 600; }
+  .sync summary span { font-weight: 400; color: var(--muted); }
+  .syncform { display: grid; gap: 10px; margin-top: 14px; }
+  .syncform label { display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
+  .syncform .eact { display: flex; gap: 8px; flex-wrap: wrap; }
+  .syncform input { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; width: 100%; color: var(--ink); }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>Loan payment tracker</h1>
+    <div class="month">
+      <button class="icon-btn" id="prev" aria-label="Previous month">&lsaquo;</button>
+      <h2 id="monthName"></h2>
+      <button class="icon-btn" id="next" aria-label="Next month">&rsaquo;</button>
+    </div>
+  </div>
+
+  <div class="next" id="nextDue"></div>
+
+  <div class="summary">
+    <div class="figures">
+      <div class="fig"><span>Total to pay this month</span><strong id="fDue"></strong></div>
+      <div class="fig"><span>Already paid</span><strong id="fPaid"></strong></div>
+      <div class="fig"><span>Still to pay</span><strong id="fRemain"></strong></div>
+      <div class="fig"><span>Expected earnings</span><strong id="fEarn"></strong></div>
+      <div class="fig left"><span id="leftLabel">Left after payments</span><strong id="fLeft"></strong></div>
+    </div>
+    <div class="bar" id="bar"><div class="due" id="barDue"></div><div class="paid" id="barPaid"></div></div>
+    <p class="barnote" id="barNote"></p>
+  </div>
+
+  <div class="cols">
+    <section>
+      <h3>Payments due</h3>
+      <div id="payList"></div>
+      <form id="payForm">
+        <label class="wide">What is it for?<input type="text" name="name" required placeholder="e.g. Phone loan"></label>
+        <label>Pay in which app?<input type="text" name="app" list="apps" required placeholder="e.g. GCash"></label>
+        <label>Amount (₱)<input type="number" name="amount" min="0" step="0.01" required></label>
+        <label>First due date<input type="date" name="date" required></label>
+        <label>Repeats<select name="repeat"><option value="none">Doesn’t repeat</option><option value="weekly">Every week</option><option value="biweekly">Every 2 weeks</option><option value="monthly" selected>Every month</option></select></label><label class="endmode">Stops<select name="endMode"><option value="never">Never</option><option value="months">After a number of months</option><option value="date">On a date</option></select></label><label class="endmonths" hidden>How many months<input type="number" name="endMonths" min="1" step="1" placeholder="e.g. 6"></label><label class="enddate" hidden>Last date<input type="date" name="endDate"></label>
+        <button class="add wide" type="submit">Add payment</button>
+        <datalist id="apps"></datalist>
+      </form>
+    </section>
+
+    <section>
+      <h3>Earnings expected</h3>
+      <div id="incList"></div>
+      <form id="incForm">
+        <label class="wide">Source<input type="text" name="source" required placeholder="e.g. Salary"></label>
+        <label>Amount (₱)<input type="number" name="amount" min="0" step="0.01" required></label>
+        <label>First expected on<input type="date" name="date" required></label>
+        <label class="wide">Repeats<select name="repeat"><option value="none">Doesn’t repeat</option><option value="weekly">Every week</option><option value="biweekly">Every 2 weeks</option><option value="monthly" selected>Every month</option></select></label><label class="endmode">Stops<select name="endMode"><option value="never">Never</option><option value="months">After a number of months</option><option value="date">On a date</option></select></label><label class="endmonths" hidden>How many months<input type="number" name="endMonths" min="1" step="1" placeholder="e.g. 6"></label><label class="enddate" hidden>Last date<input type="date" name="endDate"></label>
+        <button class="add wide" type="submit">Add earnings</button>
+      </form>
+    </section>
+  </div>
+
+  <details class="sync" id="syncBox">
+    <summary>&#9729; Cloud sync (Google Sheets): <span id="syncStatus">not connected</span></summary>
+    <div class="syncform">
+      <label>Web app URL<input type="text" id="syncUrl" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
+      <label>Secret key<input type="password" id="syncKey" placeholder="the SECRET you set in the script" autocomplete="off"></label>
+      <div class="eact">
+        <button class="add" type="button" id="syncSave">Connect</button>
+        <button class="ghost" type="button" id="syncNow">Sync now</button>
+        <button class="ghost" type="button" id="syncOff">Disconnect</button>
+      </div>
+    </div>
+  </details>
+
+  <div class="tools">
+    <span>Data is kept in this browser and, when connected, in your Google Sheet.</span>
+    <button id="exportBtn" type="button">Download backup</button>
+    <button id="importBtn" type="button">Restore backup</button>
+    <input id="importFile" type="file" accept="application/json" hidden>
+  </div>
+</main>
+
+<script>
+(function () {
+  var KEY = 'loanTracker.v1';
+  var DEFAULT_APPS = ['GCash', 'Maya', 'SPayLater', 'Bank'];
+  var state = load();
+  var cur = new Date(); cur = new Date(cur.getFullYear(), cur.getMonth(), 1);
+  var editingInc = null;
+
+  function load() {
+    try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.payments && s.income) { s.payments.forEach(fixRepeat); s.income.forEach(fixRepeat); return s; } } catch (e) {}
+    return { payments: [], income: [] };
+  }
+  function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function save() { state.updatedAt = Date.now(); saveLocal(); schedulePush(); }
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function peso(n) { return '₱' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function mkey(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  function fixRepeat(it) { if (it.repeat === true) it.repeat = 'monthly'; else if (!it.repeat) it.repeat = 'none'; }
+  var REPEAT_TEXT = { weekly: 'every week', biweekly: 'every 2 weeks', monthly: 'every month' };
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function ymd(dt) { return dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()); }
+  // Every date this item lands on in month key "YYYY-MM": [{ day, pkey }]
+  function rawOcc(item, key) {
+    var y = +key.slice(0, 4), m = +key.slice(5, 7), last = new Date(y, m, 0).getDate();
+    var start = item.date.slice(0, 7), sd = +item.date.slice(8, 10), freq = item.repeat;
+    if (freq === 'monthly') return start > key ? [] : [{ day: Math.min(sd, last), pkey: key }];
+    if (freq === 'weekly' || freq === 'biweekly') {
+      var step = (freq === 'weekly' ? 7 : 14) * 86400000, out = [];
+      var s = Date.UTC(+item.date.slice(0, 4), +item.date.slice(5, 7) - 1, sd);
+      var mStart = Date.UTC(y, m - 1, 1), mEnd = Date.UTC(y, m - 1, last);
+      if (s > mEnd) return out;
+      var t = s < mStart ? s + Math.ceil((mStart - s) / step) * step : s;
+      for (; t <= mEnd; t += step) {
+        var d = new Date(t).getUTCDate();
+        out.push({ day: d, pkey: key + '-' + pad(d) });
+      }
+      return out;
+    }
+    return start === key ? [{ day: sd, pkey: key }] : [];
+  }
+  function limit(it) {
+    if (it.repeat === 'none') return null;
+    if (it.endMode === 'date' && it.endDate) return { s: it.endDate, incl: true };
+    if (it.endMode === 'months' && +it.endMonths > 0) {
+      var y = +it.date.slice(0, 4), m = +it.date.slice(5, 7) - 1, d = +it.date.slice(8, 10);
+      var t = new Date(y, m + +it.endMonths, 1);
+      var last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+      return { s: t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(Math.min(d, last)), incl: false };
+    }
+    return null;
+  }
+  // Last date (inclusive) an item occurs on, or '' if it never ends
+  function lastDate(it) {
+    var l = limit(it); if (!l) return '';
+    if (l.incl) return l.s;
+    return ymd(new Date(+l.s.slice(0, 4), +l.s.slice(5, 7) - 1, +l.s.slice(8, 10) - 1));
+  }
+  function occurrences(item, key) {
+    var l = limit(item);
+    return rawOcc(item, key).filter(function (o) {
+      if (!l) return true;
+      var ds = key + '-' + pad(o.day);
+      return l.incl ? ds <= l.s : ds < l.s;
+    });
+  }
+  function endText(it) {
+    var l = limit(it); if (!l) return '';
+    var y = +l.s.slice(0, 4), m = +l.s.slice(5, 7) - 1, d = +l.s.slice(8, 10);
+    var dt = new Date(y, m, l.incl ? d : d - 1);
+    return ' · until ' + dt.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  function monthItems(list, key) {
+    var out = [];
+    list.forEach(function (it) {
+      occurrences(it, key).forEach(function (o) { out.push({ it: it, day: o.day, pkey: o.pkey }); });
+    });
+    return out.sort(function (a, b) { return a.day - b.day; });
+  }
+  function dayLabel(day) {
+    return cur.toLocaleDateString('en-PH', { month: 'short' }) + ' ' + day;
+  }
+
+  /* ---------- Next due ---------- */
+  function todayStr() { return ymd(new Date()); }
+  function daysFromToday(ds) {
+    var t = new Date();
+    return Math.round((Date.UTC(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10)) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
+  }
+  function fmtDate(ds) {
+    var dt = new Date(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10));
+    var opts = { month: 'short', day: 'numeric', weekday: 'short' };
+    if (dt.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+    return dt.toLocaleDateString('en-PH', opts);
+  }
+  function whenText(ds) {
+    var n = daysFromToday(ds);
+    if (n === 0) return 'today';
+    if (n === 1) return 'tomorrow';
+    if (n === -1) return '1 day ago';
+    return n < 0 ? Math.abs(n) + ' days ago' : 'in ' + n + ' days';
+  }
+  // Scan from 2 months back to 2 years ahead
+  function scan(list, isPay) {
+    var t = new Date(), base = new Date(t.getFullYear(), t.getMonth() - 2, 1), today = todayStr();
+    var upcoming = [], overdue = [];
+    for (var i = 0; i < 27; i++) {
+      var d = new Date(base.getFullYear(), base.getMonth() + i, 1), key = mkey(d);
+      monthItems(list, key).forEach(function (x) {
+        var ds = key + '-' + pad(x.day);
+        var isPaid = isPay && x.it.paid && x.it.paid[x.pkey];
+        if (isPaid) return;
+        var rec = { it: x.it, pkey: x.pkey, ds: ds, key: key };
+        if (ds < today) { if (isPay) overdue.push(rec); }
+        else upcoming.push(rec);
+      });
+    }
+    return { upcoming: upcoming, overdue: overdue };
+  }
+  function renderNext() {
+    var box = $('nextDue'), p = scan(state.payments, true), inc = scan(state.income, false);
+    var html = '';
+    if (p.overdue.length) {
+      html += '<div class="overdue">⚠ ' + p.overdue.length + ' unpaid past due' +
+        p.overdue.slice(0, 3).map(function (o) {
+          return '<small>' + esc(o.it.name) + ' · ' + esc(o.it.app) + ' · ' + fmtDate(o.ds) + ' (' + whenText(o.ds) + ') · ' + peso(o.it.amount) +
+            ' <button class="ghost pay" data-markpay="' + o.it.id + '" data-pk="' + o.pkey + '">Mark paid</button> ' +
+            '<button class="ghost" data-goto="' + o.key + '">View</button></small>';
+        }).join('') +
+        (p.overdue.length > 3 ? '<small>+ ' + (p.overdue.length - 3) + ' more</small>' : '') + '</div>';
+    }
+    var cls = 'next';
+    if (p.overdue.length) cls += ' late';
+    if (p.upcoming.length) {
+      var n = p.upcoming[0], days = daysFromToday(n.ds);
+      if (!p.overdue.length && days <= 3) cls += ' warn';
+      html += '<div class="lbl">Next payment due</div>' +
+        '<div class="main"><div><span class="what">' + esc(n.it.name) + '</span> <span class="when">· ' + esc(n.it.app) + '</span><br>' +
+        '<span class="when">' + fmtDate(n.ds) + ' · ' + whenText(n.ds) + '</span></div>' +
+        '<div class="big">' + peso(n.it.amount) + '</div></div>' +
+        '<div class="acts"><button class="ghost pay" data-markpay="' + n.it.id + '" data-pk="' + n.pkey + '">Mark paid</button>' +
+        '<button class="ghost" data-goto="' + n.key + '">Go to ' + new Date(+n.key.slice(0, 4), +n.key.slice(5, 7) - 1, 1).toLocaleDateString('en-PH', { month: 'long' }) + '</button></div>';
+      var more = p.upcoming.slice(1, 3);
+      if (more.length) html += '<p class="sub">After that: ' + more.map(function (o) { return esc(o.it.name) + ' (' + fmtDate(o.ds) + ')'; }).join(' · ') + '</p>';
+    } else if (!p.overdue.length) {
+      html += '<div class="lbl">Next payment due</div><div class="what">Nothing coming up</div><p class="sub">Add a payment below and the next due date will show here.</p>';
+    }
+    if (inc.upcoming.length) {
+      var e = inc.upcoming[0];
+      html += '<p class="sub">Next earnings: ' + esc(e.it.source) + ' · ' + fmtDate(e.ds) + ' (' + whenText(e.ds) + ') · ' + peso(e.it.amount) + '</p>';
+    }
+    box.className = cls;
+    box.innerHTML = html;
+  }
+
+  /* ---------- Render ---------- */
+  function render() {
+    var key = mkey(cur);
+    $('monthName').textContent = cur.toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
+
+    var pays = monthItems(state.payments, key), incs = monthItems(state.income, key);
+    var due = 0, paid = 0, earn = 0;
+    pays.forEach(function (x) { due += +x.it.amount; if (x.it.paid && x.it.paid[x.pkey]) paid += +x.it.amount; });
+    incs.forEach(function (x) { earn += +x.it.amount; });
+    var left = earn - due;
+
+    $('fDue').textContent = peso(due);
+    $('fPaid').textContent = peso(paid);
+    $('fRemain').textContent = peso(due - paid);
+    $('fEarn').textContent = peso(earn);
+    $('leftLabel').textContent = left < 0 ? 'Short by' : 'Left after payments';
+    $('fLeft').textContent = peso(Math.abs(left));
+    $('fLeft').className = left < 0 ? 'bad' : 'good';
+
+    var scale = Math.max(earn, due, 1);
+    $('barDue').style.width = (due / scale * 100) + '%';
+    $('barPaid').style.width = (paid / scale * 100) + '%';
+    $('bar').className = 'bar' + (due > earn ? ' over' : '');
+    $('barNote').textContent = due === 0 && earn === 0 ? 'Add a payment or earnings to see how this month looks.'
+      : due > earn ? 'Payments are higher than expected earnings this month.'
+      : Math.round(due / Math.max(earn, 1) * 100) + '% of expected earnings goes to payments.';
+
+    // payments grouped by app
+    var groups = {}, order = [];
+    pays.forEach(function (x) {
+      var a = x.it.app.trim() || 'Other';
+      if (!groups[a]) { groups[a] = []; order.push(a); }
+      groups[a].push(x);
+    });
+    var html = '';
+    order.forEach(function (a) {
+      var sub = groups[a].reduce(function (s, x) { return s + +x.it.amount; }, 0);
+      html += '<div class="group"><div class="ghead"><span>' + esc(a) + '</span><span>' + peso(sub) + '</span></div>';
+      groups[a].forEach(function (x) {
+        var isPaid = !!(x.it.paid && x.it.paid[x.pkey]);
+        html += '<div class="row' + (isPaid ? ' paid' : '') + '">' +
+          '<input type="checkbox" data-pay="' + x.it.id + '" data-pk="' + x.pkey + '"' + (isPaid ? ' checked' : '') + ' aria-label="Mark ' + esc(x.it.name) + ' as paid">' +
+          '<div><span class="name">' + esc(x.it.name) + '</span><small>' + dayLabel(x.day) + (REPEAT_TEXT[x.it.repeat] ? ' · ' + REPEAT_TEXT[x.it.repeat] + endText(x.it) : '') + '</small></div>' +
+          '<span class="amt">' + peso(x.it.amount) + '</span>' +
+          '<button class="del" data-delpay="' + x.it.id + '" aria-label="Delete ' + esc(x.it.name) + '">&times;</button></div>';
+      });
+      html += '</div>';
+    });
+    $('payList').innerHTML = html || '<p class="empty">No payments this month. Add your first one below.</p>';
+
+    var ih = '', editShown = false;
+    incs.forEach(function (x) {
+      if (editingInc === x.it.id && !editShown) {
+        editShown = true;
+        var canSplit = x.it.repeat !== 'none' && x.it.date.slice(0, 7) < key;
+        var mName = cur.toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
+        ih += '<div class="row editrow">' +
+          '<label>Source<input type="text" id="eSrc" value="' + esc(x.it.source) + '"></label>' +
+          '<label>Amount (₱)<input type="number" id="eAmt" min="0" step="0.01" value="' + esc(x.it.amount) + '"></label>' +
+          (canSplit ? '<label class="wide">Apply new amount to<select id="eScope"><option value="from">From ' + esc(mName) + ' onward (keeps past months as they were)</option><option value="all">All months, including past</option></select></label>' : '') +
+          '<div class="eact"><button class="add" type="button" data-saveinc="' + x.it.id + '">Save</button><button class="ghost" type="button" data-cancelinc="1">Cancel</button></div></div>';
+        return;
+      }
+      ih += '<div class="row inc"><div><span class="name">' + esc(x.it.source) + '</span><small>' + dayLabel(x.day) + (REPEAT_TEXT[x.it.repeat] ? ' · ' + REPEAT_TEXT[x.it.repeat] + endText(x.it) : '') + '</small></div>' +
+        '<span class="amt">' + peso(x.it.amount) + '</span>' +
+        '<button class="edit" data-editinc="' + x.it.id + '" aria-label="Edit ' + esc(x.it.source) + '" title="Edit">&#9998;</button>' +
+        '<button class="del" data-delinc="' + x.it.id + '" aria-label="Delete ' + esc(x.it.source) + '">&times;</button></div>';
+    });
+    $('incList').innerHTML = ih || '<p class="empty">No earnings added for this month.</p>';
+    if (editShown && $('eAmt')) { $('eAmt').focus(); $('eAmt').select(); }
+
+    // app suggestions
+    var apps = DEFAULT_APPS.slice();
+    state.payments.forEach(function (p) { var a = p.app.trim(); if (a && apps.indexOf(a) < 0) apps.push(a); });
+    $('apps').innerHTML = apps.map(function (a) { return '<option value="' + esc(a) + '">'; }).join('');
+
+    // default date in forms = first of viewed month
+    ['payForm', 'incForm'].forEach(function (f) {
+      var d = $(f).elements.date; if (!d.value || d.dataset.auto) { d.value = key + '-01'; d.dataset.auto = '1'; }
+    });
+
+    renderNext();
+  }
+
+  function shift(n) { editingInc = null; cur = new Date(cur.getFullYear(), cur.getMonth() + n, 1); ['payForm', 'incForm'].forEach(function (f) { $(f).elements.date.dataset.auto = '1'; }); render(); }
+  $('prev').onclick = function () { shift(-1); };
+  $('next').onclick = function () { shift(1); };
+
+  $('payForm').onsubmit = function (e) {
+    e.preventDefault(); var f = e.target.elements; if (!endOk(f)) return;
+    state.payments.push({ id: uid(), name: f.name.value.trim(), app: f.app.value.trim(), amount: +f.amount.value, date: f.date.value, repeat: f.repeat.value, endMode: f.endMode.value, endMonths: +f.endMonths.value || 0, endDate: f.endDate.value, paid: {} });
+    save(); f.name.value = ''; f.amount.value = ''; f.date.dataset.auto = '1'; render(); f.name.focus();
+  };
+  $('incForm').onsubmit = function (e) {
+    e.preventDefault(); var f = e.target.elements; if (!endOk(f)) return;
+    state.income.push({ id: uid(), source: f.source.value.trim(), amount: +f.amount.value, date: f.date.value, repeat: f.repeat.value, endMode: f.endMode.value, endMonths: +f.endMonths.value || 0, endDate: f.endDate.value });
+    save(); f.source.value = ''; f.amount.value = ''; f.date.dataset.auto = '1'; render(); f.source.focus();
+  };
+  ['payForm', 'incForm'].forEach(function (id) {
+    $(id).elements.date.addEventListener('input', function (e) { e.target.dataset.auto = ''; });
+  });
+
+  function saveIncomeEdit(id) {
+    var it = state.income.filter(function (x) { return x.id === id; })[0]; if (!it) return;
+    var src = $('eSrc').value.trim(), raw = $('eAmt').value, amt = +raw;
+    if (!src || raw === '' || !(amt >= 0)) { alert('Please enter a source and a valid amount.'); return; }
+    var scopeEl = $('eScope'), scope = scopeEl ? scopeEl.value : 'all', key = mkey(cur);
+    var occ = occurrences(it, key)[0];
+    if (scope === 'from' && it.repeat !== 'none' && it.date.slice(0, 7) < key && occ) {
+      // Close the old item at the end of last month and start a new one this month
+      var oldEnd = ymd(new Date(cur.getFullYear(), cur.getMonth(), 0));
+      var newEnd = lastDate(it);
+      var startDay = it.repeat === 'monthly' ? it.date.slice(8, 10) : pad(occ.day);
+      var n = { id: uid(), source: src, amount: amt, date: key + '-' + startDay, repeat: it.repeat, endMode: newEnd ? 'date' : 'never', endMonths: 0, endDate: newEnd };
+      it.endMode = 'date'; it.endMonths = 0; it.endDate = oldEnd;
+      state.income.push(n);
+    } else {
+      it.source = src; it.amount = amt;
+    }
+    editingInc = null; save(); render();
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (!editingInc) return;
+    if (e.key === 'Enter' && e.target && (e.target.id === 'eAmt' || e.target.id === 'eSrc')) { e.preventDefault(); saveIncomeEdit(editingInc); }
+    if (e.key === 'Escape') { editingInc = null; render(); }
+  });
+
+  document.addEventListener('change', function (e) {
+    var id = e.target.getAttribute && e.target.getAttribute('data-pay');
+    if (!id) return;
+    var p = state.payments.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+    p.paid = p.paid || {}; p.paid[e.target.getAttribute('data-pk')] = e.target.checked; save(); render();
+  });
+  document.addEventListener('click', function (e) {
+    var t = e.target, g = function (a) { return t.getAttribute && t.getAttribute(a); };
+    var dp = g('data-delpay'), di = g('data-delinc');
+    if (dp) {
+      var p = state.payments.filter(function (x) { return x.id === dp; })[0];
+      if (p && confirm('Delete "' + p.name + '"' + (p.repeat !== 'none' ? ' and all its repeats?' : '?'))) { state.payments = state.payments.filter(function (x) { return x.id !== dp; }); save(); render(); }
+    }
+    if (di) {
+      var i = state.income.filter(function (x) { return x.id === di; })[0];
+      if (i && confirm('Delete "' + i.source + '"' + (i.repeat !== 'none' ? ' and all its repeats?' : '?'))) { state.income = state.income.filter(function (x) { return x.id !== di; }); if (editingInc === di) editingInc = null; save(); render(); }
+    }
+    var ed = g('data-editinc'); if (ed) { editingInc = ed; render(); }
+    var sv = g('data-saveinc'); if (sv) saveIncomeEdit(sv);
+    if (g('data-cancelinc')) { editingInc = null; render(); }
+    var mp = g('data-markpay');
+    if (mp) {
+      var pp = state.payments.filter(function (x) { return x.id === mp; })[0];
+      if (pp) { pp.paid = pp.paid || {}; pp.paid[g('data-pk')] = true; save(); render(); }
+    }
+    var go = g('data-goto');
+    if (go) { editingInc = null; cur = new Date(+go.slice(0, 4), +go.slice(5, 7) - 1, 1); ['payForm', 'incForm'].forEach(function (f) { $(f).elements.date.dataset.auto = '1'; }); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  });
+
+  $('exportBtn').onclick = function () {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+    a.download = 'loan-tracker-backup.json'; a.click();
+  };
+  $('importBtn').onclick = function () { $('importFile').click(); };
+  $('importFile').onchange = function (e) {
+    var file = e.target.files[0]; if (!file) return;
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var s = JSON.parse(r.result);
+        if (!s.payments || !s.income) throw 0;
+        if (confirm('Replace what is on screen with this backup?')) { s.payments.forEach(fixRepeat); s.income.forEach(fixRepeat); state = s; editingInc = null; save(); render(); }
+      } catch (err) { alert('That file is not a loan tracker backup.'); }
+    };
+    r.readAsText(file); e.target.value = '';
+  };
+
+  function endOk(f) {
+    if (f.repeat.value !== 'none' && f.endMode.value === 'date' && f.endDate.value < f.date.value) {
+      alert('The last date must be on or after the first date.'); return false;
+    }
+    return true;
+  }
+  function syncEnds(form) {
+    var f = form.elements, rep = f.repeat.value !== 'none', mode = f.endMode.value;
+    form.querySelector('.endmode').hidden = !rep;
+    form.querySelector('.endmonths').hidden = !(rep && mode === 'months');
+    form.querySelector('.enddate').hidden = !(rep && mode === 'date');
+    f.endMonths.required = rep && mode === 'months';
+    f.endDate.required = rep && mode === 'date';
+  }
+  ['payForm', 'incForm'].forEach(function (id) {
+    var form = $(id);
+    form.elements.repeat.addEventListener('change', function () { syncEnds(form); });
+    form.elements.endMode.addEventListener('change', function () { syncEnds(form); });
+    syncEnds(form);
+  });
+
+  /* ---------- Cloud sync (Google Sheets via Apps Script) ---------- */
+  var SYNC_KEY = 'loanTracker.sync';
+  var sync = loadSync(), pushTimer = null, pushing = false, pendingPush = false;
+  function loadSync() {
+    try { var c = JSON.parse(localStorage.getItem(SYNC_KEY)); if (c && c.url && c.key) return c; } catch (e) {}
+    return null;
+  }
+  function setStatus(msg, bad) { var el = $('syncStatus'); el.textContent = msg; el.style.color = bad ? 'var(--red)' : ''; }
+  function nowText() { return new Date().toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }); }
+  function has(s) { return !!((s.payments && s.payments.length) || (s.income && s.income.length)); }
+
+  function schedulePush() {
+    if (!sync) return;
+    setStatus('saving…');
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(function () { pushTimer = null; push(); }, 600);
+  }
+  function push() {
+    if (!sync) return Promise.resolve();
+    if (pushing) { pendingPush = true; return Promise.resolve(); }
+    pushing = true;
+    return fetch(sync.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ key: sync.key, updatedAt: state.updatedAt, payments: state.payments, income: state.income })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j.error) throw new Error(j.error); setStatus('synced at ' + nowText()); })
+      .catch(function (err) { setStatus('not synced (' + err.message + ') – will retry on next change', true); })
+      .then(function () { pushing = false; if (pendingPush) { pendingPush = false; push(); } });
+  }
+  function pull() {
+    var u = sync.url + (sync.url.indexOf('?') < 0 ? '?' : '&') + 'key=' + encodeURIComponent(sync.key);
+    return fetch(u).then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error); return j; });
+  }
+  function adopt(r) {
+    state = { payments: r.payments || [], income: r.income || [], updatedAt: +r.updatedAt || 0 };
+    state.payments.forEach(function (p) { fixRepeat(p); p.paid = p.paid || {}; });
+    state.income.forEach(fixRepeat);
+    saveLocal(); editingInc = null; render(); setStatus('synced at ' + nowText());
+  }
+  function bumpPush() { state.updatedAt = Date.now(); saveLocal(); return push(); }
+
+  // Two-way sync: newest side wins
+  function initialSync() {
+    if (!sync) return Promise.resolve();
+    setStatus('syncing…');
+    return pull().then(function (r) {
+      var rUp = +r.updatedAt || 0, lUp = +state.updatedAt || 0;
+      if (lUp === 0 && has(state) && has(r)) {
+        if (confirm('Your Google Sheet already has data. OK = use the sheet\'s data. Cancel = replace the sheet with what is in this browser.')) adopt(r);
+        else return bumpPush();
+      } else if (lUp === 0 && has(state) && !has(r)) {
+        return bumpPush();
+      } else if (lUp === 0 && !has(state)) {
+        if (has(r)) adopt(r); else setStatus('synced at ' + nowText());
+      } else if (rUp > lUp) { adopt(r); }
+      else if (lUp > rUp) { return push(); }
+      else { setStatus('synced at ' + nowText()); }
+    }).catch(function (err) { setStatus('could not connect (' + err.message + ')', true); });
+  }
+
+  $('syncSave').onclick = function () {
+    var url = $('syncUrl').value.trim(), key = $('syncKey').value.trim();
+    if (!/^https:\/\/script\.google\.com\//.test(url) || !key) { alert('Paste the Web app URL (it starts with https://script.google.com/) and your secret key.'); return; }
+    sync = { url: url, key: key };
+    try { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); } catch (e) {}
+    initialSync();
+  };
+  $('syncNow').onclick = function () { if (sync) initialSync(); else alert('Connect first.'); };
+  $('syncOff').onclick = function () {
+    try { localStorage.removeItem(SYNC_KEY); } catch (e) {}
+    sync = null; $('syncUrl').value = ''; $('syncKey').value = ''; setStatus('not connected');
+  };
+  // Pick up changes made on another device when you come back to this tab
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden || !sync || pushing || pushTimer || editingInc) return;
+    pull().then(function (r) { if ((+r.updatedAt || 0) > (+state.updatedAt || 0)) adopt(r); else setStatus('synced at ' + nowText()); }).catch(function () {});
+  });
+
+  $('syncUrl').value = sync ? sync.url : '';
+  $('syncKey').value = sync ? sync.key : '';
+  $('syncBox').open = !sync;
+  render();
+  if (sync) initialSync();
+})();
+</script>
+</body>
+</html>
